@@ -10,9 +10,9 @@ A webcam-based study companion that measures **real focus time**. It runs entire
 - **Voice warnings** – spoken reminders in English or Hindi when you use your phone too long.
 - **Red alert** – full-screen flashing alert with an alarm if you keep using your phone.
 - **Mood helper** – reads facial expression (smile / frown) with MediaPipe Face Landmarker:
-  - looks sad → 1-minute relax break with calm generated music and a breathing guide
+  - looks sad → 1-minute relax break with calm generated music and a breathing guide or desk yoga
   - smiling → confetti, a happy tune, and one of your own saved happy moments
-- **Pop quizzes** – a quick question every few focused minutes; add your own questions too.
+- **Pop quizzes** – a quick question every few focused minutes; easier when you look low, harder when you look happy. Add your own questions too.
 - **Pomodoro breaks** – a break reminder after every 25 minutes of real focus.
 - **Session report & 7-day chart** – focus score, phone warnings, quiz score, mood moments, and a study streak.
 - **Demo mode** – buttons to try every feature without a camera.

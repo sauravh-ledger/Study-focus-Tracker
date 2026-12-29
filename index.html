@@ -161,7 +161,7 @@ h2{font:600 22px var(--display);margin:0 0 12px}
         <div class="full"><label for="happyList">My happy moments (one per line, shown when you smile)<textarea id="happyList">Scored full marks in my maths test
 Family trip to the beach
 Got into my CSE college</textarea></label></div>
-        <div class="full"><label for="myQuestions">My own quiz questions (one per line: Question | option 1 | option 2 | option 3 | option 4 | correct number)<textarea id="myQuestions" placeholder="What is 7 × 8? | 54 | 56 | 58 | 64 | 2"></textarea></label></div>
+        <div class="full"><label for="myQuestions">My own quiz questions (one per line: Question | option 1 | option 2 | option 3 | option 4 | correct number | easy, medium or hard (optional))<textarea id="myQuestions" placeholder="What is 7 × 8? | 54 | 56 | 58 | 64 | 2"></textarea></label></div>
       </details>
     </section>
   </div>
@@ -201,10 +201,11 @@ Got into my CSE college</textarea></label></div>
 <div class="overlay dim" id="relax" hidden role="dialog" aria-labelledby="rxTitle">
   <div class="card">
     <h3 id="rxTitle">Let's take a 1-minute breather</h3>
-    <p>You look a little low. That's okay. Follow the circle and breathe.</p>
-    <div class="breath"></div>
+    <p id="rxHelp">You look a little low. That's okay. Follow the circle and breathe.</p>
+    <div class="breath" id="breathCircle"></div>
     <div class="breathText" id="breathText">Breathe in…</div>
     <div class="count" id="rxCount">1:00</div>
+    <button id="rxYoga">🧘 Do desk yoga instead</button>
     <button id="rxSkip">I feel better, back to study</button>
   </div>
 </div>
@@ -523,20 +524,36 @@ function hideAlert() { $('redAlert').hidden = true; }
 $('raBtn').onclick = () => { hideAlert(); recent = []; if (sim === 'phone') sim = 'studying'; };
 
 // ---------- relax (sad) ----------
-let relaxTimer = null;
+let relaxTimer = null, relaxMusic = null;
+const YOGA = [                              // three seated stretches, 20 s each
+  ['Shoulder rolls', 'Sit tall and roll both shoulders slowly backwards.'],
+  ['Neck stretch', 'Lower one ear towards your shoulder. Change sides halfway.'],
+  ['Seated twist', 'Turn your upper body gently to one side. Change sides halfway.']
+];
 function openRelax() {
   modal = 'relax'; lastSad = Date.now(); moods.sad++; moodWindow = [];
   hideAlert(); $('relax').hidden = false; say('sad');
-  setTimeout(() => playRelax(60), 2500);
+  startRelax('breathing', 2500);
+}
+function startRelax(kind, musicDelay) {
+  clearInterval(relaxTimer); clearTimeout(relaxMusic); stopRelax();
+  relaxMusic = setTimeout(() => playRelax(60), musicDelay);
+  const yoga = kind === 'yoga';
+  $('breathCircle').hidden = yoga; $('rxYoga').textContent = yoga ? '🌬️ Do breathing instead' : '🧘 Do desk yoga instead';
+  $('rxYoga').onclick = () => startRelax(yoga ? 'breathing' : 'yoga', 300);
   let left = 60, phase = 0;
+  const showPose = () => { const [name, how] = YOGA[Math.min(2, Math.floor((60 - left) / 20))]; $('breathText').textContent = name; $('rxHelp').textContent = how + ' Stop if anything hurts.'; };
+  if (yoga) showPose();
+  else { $('breathText').textContent = 'Breathe in…'; $('rxHelp').textContent = "You look a little low. That's okay. Follow the circle and breathe."; }
   $('rxCount').textContent = '1:00';
   relaxTimer = setInterval(() => {
     left--; $('rxCount').textContent = `0:${String(Math.max(0, left)).padStart(2, '0')}`;
-    if (left % 4 === 0) { phase ^= 1; $('breathText').textContent = phase ? 'Breathe out…' : 'Breathe in…'; }
-    if (left <= 0) closeRelax();
+    if (left <= 0) { closeRelax(); return; }
+    if (yoga) { if (left % 20 === 0) beep(520, .2); showPose(); }
+    else if (left % 4 === 0) { phase ^= 1; $('breathText').textContent = phase ? 'Breathe out…' : 'Breathe in…'; }
   }, 1000);
 }
-function closeRelax() { clearInterval(relaxTimer); stopRelax(); $('relax').hidden = true; modal = ''; $('breathText').textContent = 'Breathe in…'; }
+function closeRelax() { clearInterval(relaxTimer); clearTimeout(relaxMusic); stopRelax(); $('relax').hidden = true; if (modal === 'relax') modal = ''; }
 $('rxSkip').onclick = closeRelax;
 
 // ---------- happy ----------
@@ -552,35 +569,48 @@ $('hpBtn').onclick = closeHappy;
 
 // ---------- quiz ----------
 const BANK = [
-  ['What is 10 written in binary?', ['1010','1001','1100','1110'], 0],
-  ['CPU stands for…', ['Central Processing Unit','Computer Power Unit','Central Program Utility','Control Processing Unit'], 0],
-  ['What is 15% of 200?', ['20','25','30','35'], 2],
-  ['Which planet is called the Red Planet?', ['Venus','Mars','Jupiter','Mercury'], 1],
-  ['HTML stands for…', ['HighText Machine Language','HyperText Markup Language','HyperTool Multi Language','Home Tool Markup Language'], 1],
-  ['Speed of light is about…', ['3 × 10⁵ m/s','3 × 10⁶ m/s','3 × 10⁸ m/s','3 × 10¹⁰ m/s'], 2],
-  ['Next number: 2, 6, 12, 20, ?', ['28','30','32','26'], 1],
-  ['Chemical symbol of sodium?', ['So','Sd','Na','S'], 2],
-  ['1 byte = how many bits?', ['4','8','16','32'], 1],
-  ['Largest organ of the human body?', ['Liver','Brain','Skin','Heart'], 2],
-  ['Who is called the "Missile Man of India"?', ['C. V. Raman','Homi Bhabha','A. P. J. Abdul Kalam','Vikram Sarabhai'], 2],
-  ['Derivative of x²?', ['x','2x','x²','2'], 1],
-  ['Which data structure works First In, First Out?', ['Stack','Queue','Tree','Graph'], 1],
-  ['log₁₀(1000) = ?', ['2','3','4','10'], 1],
-  ["Ohm's law says…", ['V = IR','P = VI','V = I/R','R = VI'], 0],
-  ['A train covers 120 km in 2 hours. Its speed?', ['40 km/h','60 km/h','80 km/h','240 km/h'], 1],
-  ['Which gas do plants absorb for photosynthesis?', ['Oxygen','Nitrogen','Carbon dioxide','Hydrogen'], 2],
-  ['RAM is which type of memory?', ['Permanent','Volatile','Read-only','Optical'], 1],
-  ['Smallest prime number?', ['0','1','2','3'], 2],
-  ['Which is NOT a programming language?', ['Python','Java','C++','Photoshop'], 3]
+  ['What is 10 written in binary?', ['1010','1001','1100','1110'], 0, 'medium'],
+  ['CPU stands for…', ['Central Processing Unit','Computer Power Unit','Central Program Utility','Control Processing Unit'], 0, 'easy'],
+  ['What is 15% of 200?', ['20','25','30','35'], 2, 'easy'],
+  ['Which planet is called the Red Planet?', ['Venus','Mars','Jupiter','Mercury'], 1, 'easy'],
+  ['HTML stands for…', ['HighText Machine Language','HyperText Markup Language','HyperTool Multi Language','Home Tool Markup Language'], 1, 'medium'],
+  ['Speed of light is about…', ['3 × 10⁵ m/s','3 × 10⁶ m/s','3 × 10⁸ m/s','3 × 10¹⁰ m/s'], 2, 'medium'],
+  ['Next number: 2, 6, 12, 20, ?', ['28','30','32','26'], 1, 'medium'],
+  ['Chemical symbol of sodium?', ['So','Sd','Na','S'], 2, 'easy'],
+  ['1 byte = how many bits?', ['4','8','16','32'], 1, 'easy'],
+  ['Largest organ of the human body?', ['Liver','Brain','Skin','Heart'], 2, 'easy'],
+  ['Who is called the "Missile Man of India"?', ['C. V. Raman','Homi Bhabha','A. P. J. Abdul Kalam','Vikram Sarabhai'], 2, 'easy'],
+  ['Derivative of x²?', ['x','2x','x²','2'], 1, 'medium'],
+  ['Which data structure works First In, First Out?', ['Stack','Queue','Tree','Graph'], 1, 'medium'],
+  ['log₁₀(1000) = ?', ['2','3','4','10'], 1, 'medium'],
+  ["Ohm's law says…", ['V = IR','P = VI','V = I/R','R = VI'], 0, 'medium'],
+  ['A train covers 120 km in 2 hours. Its speed?', ['40 km/h','60 km/h','80 km/h','240 km/h'], 1, 'easy'],
+  ['Which gas do plants absorb for photosynthesis?', ['Oxygen','Nitrogen','Carbon dioxide','Hydrogen'], 2, 'easy'],
+  ['RAM is which type of memory?', ['Permanent','Volatile','Read-only','Optical'], 1, 'medium'],
+  ['Smallest prime number?', ['0','1','2','3'], 2, 'easy'],
+  ['Which is NOT a programming language?', ['Python','Java','C++','Photoshop'], 3, 'easy'],
+  ['What is 11010 (binary) in decimal?', ['22','24','26','28'], 2, 'hard'],
+  ['Worst-case time of binary search on n items?', ['O(1)','O(log n)','O(n)','O(n log n)'], 1, 'hard'],
+  ['Derivative of sin(2x)?', ['cos(2x)','2cos(2x)','-2cos(2x)','2sin(x)'], 1, 'hard'],
+  ['Two dice are rolled. Probability that the sum is 7?', ['1/12','1/9','1/6','1/4'], 2, 'hard'],
+  ['A 2 kg object moves at 3 m/s. Its kinetic energy?', ['3 J','6 J','9 J','18 J'], 2, 'hard'],
+  ['How many edges does a tree with 10 nodes have?', ['8','9','10','11'], 1, 'hard']
 ];
 function questions() {
-  const mine = $('myQuestions').value.split('\n').map(l => l.split('|').map(s => s.trim())).filter(p => p.length === 6 && p[0])
-    .map(p => [p[0], p.slice(1, 5), Math.min(3, Math.max(0, (parseInt(p[5], 10) || 1) - 1))]);
+  const mine = $('myQuestions').value.split('\n').map(l => l.split('|').map(s => s.trim())).filter(p => (p.length === 6 || p.length === 7) && p[0])
+    .map(p => [p[0], p.slice(1, 5), Math.min(3, Math.max(0, (parseInt(p[5], 10) || 1) - 1)), (p[6] || '').toLowerCase()]);
   return mine.length ? mine : BANK;
+}
+// Recent mood decides the level: mostly low → easy, mostly happy → hard, otherwise medium
+function quizLevel() {
+  if ($('moodOn').value !== 'on' || moodWindow.length < 10) return 'medium';
+  const n = m => moodWindow.filter(x => x === m).length;
+  return n('sad') >= 6 && n('sad') > n('happy') ? 'easy' : n('happy') >= 6 && n('happy') > n('sad') ? 'hard' : 'medium';
 }
 function openQuiz() {
   modal = 'quiz'; focusSinceQuiz = 0; hideAlert();
-  const qs = questions(), [q, opts, right] = qs[Math.floor(Math.random() * qs.length)];
+  const level = quizLevel(), all = questions(), fit = all.filter(x => x[3] === level);
+  const qs = fit.length ? fit : all, [q, opts, right] = qs[Math.floor(Math.random() * qs.length)];
   $('qzQ').textContent = q; $('qzMsg').textContent = ''; $('qzBtn').hidden = true;
   $('qzOpts').innerHTML = '';
   opts.forEach((o, i) => {

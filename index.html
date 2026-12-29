@@ -167,6 +167,7 @@ Got into my CSE college</textarea></label></div>
   </div>
 
   <section class="panel" id="reportPanel" hidden>
+    <p>Test log: session no. <input id="logSession" type="number" min="1" value="1" style="width:5em"> <button id="logBtn">Download log (CSV)</button></p>
     <h2>Session report</h2>
     <div class="report">
       <div><div class="label">Focus score</div><div class="score" id="rScore">0%</div></div>
@@ -377,7 +378,8 @@ function readMood(shapes) {
 }
 
 async function detect() {
-  if (!running || paused || detectBusy || sim || !objectDetector || video.readyState < 2) return;
+  if (!running || paused || detectBusy || sim || !objectDetector || !faceLandmarker || video.readyState < 2) return;
+  if (!stream || stream.getVideoTracks()[0].readyState !== 'live') return;
   detectBusy = true;
   try {
     const now = performance.now();
@@ -418,6 +420,31 @@ function smoothedState() {
   return Object.keys(c).sort((a, b) => c[b] - c[a])[0];
 }
 
+// ---------- test log: one row every 10 s, saved as CSV by the user ----------
+const LOG_EVERY = 10;                   // seconds
+let logRows = [], logAlerts = [], logStart = 0, logTimer = null;
+const logTime = () => fmt((performance.now() - logStart) / 1000);
+function startLog() { logRows = []; logAlerts = []; logStart = performance.now(); clearInterval(logTimer); logTimer = setInterval(logState, LOG_EVERY * 1000); }
+function logState() {
+  if (!running) return;
+  const shown = document.body.dataset.state, notes = [];
+  const tracked = ['studying', 'phone', 'away'].includes(shown);
+  const ready = sim || recent.length > 0;           // no detection yet = no real label
+  if (!ready) notes.push('no detection yet');
+  else if (!tracked) notes.push('not tracked: ' + $('statusText').textContent);
+  if (sim) notes.push('demo mode');
+  if (logAlerts.length) { notes.push(...logAlerts); logAlerts = []; }
+  logRows.push([logTime(), '', ready && tracked ? shown : '', notes.join('; ')]);
+}
+function downloadLog() {
+  const q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const no = num('logSession', 1);
+  const csv = [['Session no.', 'Time in session', 'Observer saw', 'App showed', 'Note'], ...logRows.map(x => [no, ...x])].map(x => x.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv'}));
+  a.download = `focus-log-session-${no}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('logBtn').onclick = downloadLog;
+
 // ---------- main loop, every second ----------
 function tick() {
   if (!running || paused) return;
@@ -430,6 +457,9 @@ function tick() {
     render(); return;
   }
 
+  // No detection yet (AI still loading, or no camera): do not count this second
+  if (!sim && !recent.length) { setState('idle', 'Waiting for camera and AI…'); render(); return; }
+
   const s = smoothedState();
   if (s === 'studying') {
     t.focus++; focusSinceBreak++; focusSinceQuiz++; phoneStreak = 0; nextAlertAt = 0;
@@ -441,6 +471,7 @@ function tick() {
     if (!nextAlertAt) nextAlertAt = delay;
     if (phoneStreak >= nextAlertAt) {
       warnings++;
+      logAlerts.push(`alert at ${logTime()} after ${phoneStreak}s`);
       showAlert(phoneStreak, warnings > 1 && phoneStreak > delay);
       nextAlertAt = phoneStreak + 30;           // repeat every 30s while still on phone
     }
@@ -575,6 +606,7 @@ $('startBtn').onclick = async () => {
   $('reportPanel').hidden = true; showBanner('');
   running = true; paused = false;
   $('startBtn').disabled = true; $('pauseBtn').disabled = false; $('endBtn').disabled = false;
+  startLog();
   tickTimer = setInterval(tick, 1000);
   detectTimer = setInterval(detect, 500);
   if (!sim) await startCamera();
@@ -583,6 +615,7 @@ $('startBtn').onclick = async () => {
 async function startCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({video: {width: 640, height: 480}});
+    stream.getVideoTracks()[0].addEventListener('ended', () => { recent = []; hideAlert(); });   // camera unplugged
     video.srcObject = stream; await video.play();
     $('placeholder').hidden = true;
   } catch (e) {
@@ -600,7 +633,8 @@ $('pauseBtn').onclick = () => {
 };
 
 $('endBtn').onclick = () => {
-  running = false; clearInterval(tickTimer); clearInterval(detectTimer);
+  if (logAlerts.length) logState();
+  running = false; clearInterval(logTimer); clearInterval(tickTimer); clearInterval(detectTimer);
   if (stream) stream.getTracks().forEach(tr => tr.stop()); stream = null;
   video.srcObject = null; ctx.clearRect(0, 0, overlay.width, overlay.height);
   $('placeholder').hidden = false; $('moodChip').hidden = true;
